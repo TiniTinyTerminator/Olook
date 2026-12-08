@@ -1,10 +1,15 @@
 # Changelog
 
-## Unreleased
+## 1.2.16
 
 - Use Omarchy 4.6's shell IPC registry for the bar panel and mail window.
 - Reload plugin code when reinstalling from a checkout and preserve the
   widget's placement if it is already in the bar.
+- Show cached unread messages while read status updates in the background.
+  The inbox watcher prefetches up to five recent message bodies at startup
+  and after new mail arrives.
+- Group the Formatted / Plain text toggle in the top toolbar of both
+  message readers.
 
 ## 1.2.15
 

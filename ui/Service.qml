@@ -515,35 +515,24 @@ Item {
     }, "sync")
   }
 
+  property int bodyRequest: 0
+
+  function sameMessage(left, right) {
+    return left && right && left.uid === right.uid && left.folder === right.folder
+      && left.account === right.account
+  }
+
   function openMessage(entry) {
     if (!entry) return
+    var request = ++root.bodyRequest
     root.selected = entry
     root.body = null
-    var args = accountArgs(["body", "--folder", entry.folder,
-                            "--uid", String(entry.uid)], entry.account)
-    if (!entry.seen) args.push("--mark-read")
-    run(args, function (ok, payload, stderrText) {
-      if (!ok) {
-        reportFailure(payload, stderrText, "Could not open the message")
-        // Resolve the pending state so the reading pane shows the failure
-        // instead of an indefinite "Loading message…".
-        if (root.selected && root.selected.uid === entry.uid) {
-          root.body = { text: "", html: "", parts: [], headers: {}, failed: true }
-          root.bodyLoaded()
-        }
-        return
-      }
-      if (!root.selected || root.selected.uid !== entry.uid) return
-      root.body = payload.body || null
-      if (payload.message) root.selected = payload.message
+    fetchBody(entry, !entry.seen, function (body, summary) {
+      if (request !== root.bodyRequest || !sameMessage(root.selected, entry)) return
+      root.body = body
+      root.selected = summary
       root.bodyLoaded()
-      if (!entry.seen) {
-        markLocalSeen(entry, true)
-        // The tree too: the engine counted again every folder that holds
-        // this message, All Mail and its labels included.
-        root.refreshStatus(true)
-      }
-    }, "body")
+    })
   }
 
   // Fetch the open message again, this time keeping the images it points at
@@ -554,6 +543,7 @@ Item {
   function loadRemoteImages() {
     var entry = root.selected
     if (!entry) return
+    var request = root.bodyRequest
     var args = accountArgs(["body", "--folder", entry.folder,
                             "--uid", String(entry.uid), "--remote-images"],
                            entry.account)
@@ -562,7 +552,7 @@ Item {
         reportFailure(payload, stderrText, "Could not load the images")
         return
       }
-      if (!root.selected || root.selected.uid !== entry.uid) return
+      if (request !== root.bodyRequest || !sameMessage(root.selected, entry)) return
       root.body = payload.body
       root.bodyLoaded()
     }, "body")
@@ -1158,11 +1148,11 @@ Item {
   // Read one message without touching what the client has open. A popped-out
   // reader owns its message: the window behind it goes on selecting others,
   // and neither should redraw the other.
-  function fetchBody(entry, markRead, handler, remoteImages) {
+  function fetchBody(entry, markRead, handler, remoteImages, markedRead) {
     if (!entry || !handler) return
     var args = accountArgs(["body", "--folder", entry.folder,
                             "--uid", String(entry.uid)], entry.account)
-    if (markRead) args.push("--mark-read")
+    if (markRead) args.push("--mark-read", "--defer-cached-mark-read")
     if (remoteImages) args.push("--remote-images")
     run(args, function (ok, payload, stderrText) {
       if (!ok || !payload || !payload.body) {
@@ -1170,11 +1160,27 @@ Item {
         handler({ text: "", html: "", parts: [], headers: {}, failed: true }, entry)
         return
       }
-      handler(payload.body, payload.message || entry)
-      if (markRead) {
+      var summary = payload.message && payload.message.uid ? payload.message : entry
+      if (payload.markReadPending) {
+        var flagArgs = accountArgs(["flag", "--folder", entry.folder,
+                                    "--uid", String(entry.uid), "--set", "seen"],
+                                   entry.account)
+        run(flagArgs, function (updated, result, errorText) {
+          if (!updated) {
+            reportFailure(result, errorText, "Could not mark the message as read")
+            return
+          }
+          markLocalSeen(entry, true)
+          if (sameMessage(root.selected, entry))
+            root.selected = Object.assign({}, root.selected, { seen: true })
+          root.refreshStatus(true)
+          if (markedRead) markedRead()
+        }, "flag")
+      } else if (markRead && summary.seen) {
         markLocalSeen(entry, true)
-        root.refreshStatus()
+        root.refreshStatus(true)
       }
+      handler(payload.body, summary)
     }, "body")
   }
 
@@ -1369,7 +1375,7 @@ Item {
     var next = []
     for (var i = 0; i < root.messages.length; i++) {
       var row = root.messages[i]
-      if (row.uid === entry.uid && row.folder === entry.folder) {
+      if (sameMessage(row, entry)) {
         var copy = {}
         for (var key in row) copy[key] = row[key]
         copy.seen = seen

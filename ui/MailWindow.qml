@@ -512,8 +512,11 @@ Item {
     // The window owns its message: fetched separately so the client behind it
     // can go on selecting others without either redrawing the other.
     mail.fetchBody(entry, entry.seen !== true, function (body, summary) {
+      if (!win) return
       win.body = body
       if (summary) win.message = summary
+    }, false, function () {
+      if (win) win.message = Object.assign({}, win.message, { seen: true })
     })
     root.readerWindows.push(win)
     win.dismissed.connect(function () {

@@ -375,12 +375,8 @@ Item {
 
         // ------------------------------------------------------ action row
         //
-        // Two connected groups rather than seven loose buttons: the ones that
-        // write a new message, then the ones that file or mark this one.
-        // Sharing an outline reads as a single control and takes far less
-        // width — and a Flow, so the second group wraps instead of running off
-        // the edge when the pane is narrow. Sized to sit on one line at any
-        // width worth reading mail at.
+        // Keep reply, filing and display controls in separate groups that
+        // wrap as units when the reading pane is narrow.
         Flow {
           width: parent.width
           spacing: Style.space(6)
@@ -404,6 +400,16 @@ Item {
               glyph: "󰇮"
               label: root.message && root.message.seen ? "Mark unread" : "Mark read"
               onTriggered: root.unreadRequested()
+            }
+          }
+
+          SegmentedGroup {
+            visible: root.hasRich && !root.loadingBody
+
+            SegButton {
+              glyph: root.formatted ? "󰈙" : "󰦨"
+              label: root.formatted ? "Formatted" : "Plain text"
+              onTriggered: root.setFormatted(!root.formatted)
             }
           }
         }
@@ -444,24 +450,15 @@ Item {
           // the edge the message is allowed to use.
           readonly property real gutter: Style.space(20)
 
-          // The message's own controls, on a line of their own above it.
-          // They used to float over the top corner of the message to save
-          // this line, and in a narrow pane the row ran across the whole
-          // width and covered the first lines of the mail. A Flow, so a
-          // narrow pane wraps them instead.
+          // Keep the blocked-image notice and controls together above the body.
           Flow {
             id: controlRow
             x: bodyColumn.gutter
             width: bodyColumn.width - 2 * bodyColumn.gutter
             spacing: Style.space(8)
             topPadding: Style.space(10)
-            visible: root.hasRich && !root.loadingBody
+            visible: root.hasRich && !root.loadingBody && root.blockedImages > 0
             height: visible ? implicitHeight : 0
-
-            ViewToggle {
-              label: root.formatted ? "󰈙  Formatted" : "󰦨  Plain text"
-              onTriggered: root.setFormatted(!root.formatted)
-            }
 
             Text {
               textFormat: Text.PlainText

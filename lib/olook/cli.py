@@ -518,6 +518,7 @@ def cmd_folders(args):
 # How many of the newest messages in a folder get their bodies fetched ahead
 # of being opened, and the largest one worth fetching unasked.
 PREFETCH_COUNT = 15
+WATCH_PREFETCH_COUNT = 5
 PREFETCH_MAX_BYTES = 2 * 1024 * 1024
 
 
@@ -1391,6 +1392,8 @@ def cmd_body(args):
     conn = store.connect()
     folder = args.folder
     cached = None if args.refresh else store.get_body(conn, account["id"], folder, args.uid)
+    mark_pending = bool(cached and args.mark_read and args.defer_cached_mark_read
+                        and not account.get("demo"))
 
     if account.get("demo"):
         if not cached:
@@ -1426,14 +1429,17 @@ def cmd_body(args):
                     store.set_flags(conn, account["id"], folder, [args.uid], seen=True)
                     _follow_copies(session, conn, account, folder, [args.uid], seen=True)
         cached = store.get_body(conn, account["id"], folder, args.uid)
-    elif args.mark_read:
+    elif args.mark_read and not mark_pending:
         _mark_seen(account, conn, folder, [args.uid], True)
 
     summary = store.get_message(conn, account["id"], folder, args.uid) or {}
     if summary:
         store.attach_labels(conn, account["id"], [summary])
-    emit({"ok": True, "message": summary,
-          "body": _body_payload(cached, summary, args.remote_images)},
+    payload = {"ok": True, "message": summary,
+               "body": _body_payload(cached, summary, args.remote_images)}
+    if mark_pending:
+        payload["markReadPending"] = True
+    emit(payload,
          lambda d: f"{d['message'].get('subject','')}\n"
                    f"From: {d['message'].get('fromName','')} <{d['message'].get('fromAddr','')}>\n"
                    f"{'-' * 60}\n{d['body']['text'][:4000]}")
@@ -2382,6 +2388,7 @@ def cmd_watch(args):
             with mailbox.Session(account) as session:
                 summary = mailbox.sync_folder(session, conn, folder, limit=args.limit)
                 emit_event({"event": "sync", **summary})
+                _prefetch_bodies(session, conn, account, folder, WATCH_PREFETCH_COUNT)
                 backoff = 5
                 while True:
                     session.select(folder, readonly=False)
@@ -2390,6 +2397,8 @@ def cmd_watch(args):
                         summary = mailbox.sync_folder(session, conn, folder,
                                                       limit=args.limit)
                         emit_event({"event": "sync", **summary})
+                        if summary["added"]:
+                            _prefetch_bodies(session, conn, account, folder, WATCH_PREFETCH_COUNT)
         except KeyboardInterrupt:
             return
         except Exception as exc:  # keep watching across network hiccups
@@ -2942,6 +2951,8 @@ def build_parser():
     p.add_argument("--uid", type=int, required=True)
     p.add_argument("--refresh", action="store_true")
     p.add_argument("--mark-read", action="store_true")
+    p.add_argument("--defer-cached-mark-read", action="store_true",
+                   help="return a cached body immediately and report a pending mark-read")
     p.add_argument("--remote-images", action="store_true",
                    help="keep the images the message points at over the network")
     p.set_defaults(func=cmd_body)
