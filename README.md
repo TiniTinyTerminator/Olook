@@ -77,6 +77,8 @@ purpose.
 
 ## Install
 
+This checkout targets Omarchy 4.6 or later.
+
 ```bash
 omarchy plugin add https://github.com/TiniTinyTerminator/Olook.git --enable
 ```
@@ -116,19 +118,10 @@ cd olook
 `./install.sh --uninstall` removes it and leaves your accounts and cached mail
 alone.
 
-**If you edit the plugin**, re-run `./install.sh` — it copies the changed files
-and asks the shell to rescan. The bar widget picks the change up immediately.
-
-The window does **not**: Quickshell compiles `ui/MailWindow.qml` and everything it
-pulls in once, and keeps it for the life of the shell process, so `rescanPlugins`,
-toggling the plugin off and on, and `shell reloadConfig` all leave the old window
-running. After changing anything the window draws, `omarchy restart shell`, or you
-will be testing the previous version — the new IPC verbs missing from
-`qs ipc -i <instance> show` is the giveaway.
-
-There is a `--link` mode that symlinks the checkout instead, but the shell's
-watcher does not see edits through the symlink, so that mode needs a restart for
-the bar widget too.
+After editing a copied checkout, re-run `./install.sh` to copy the files and
+reload the plugin code. For a checkout installed with `./install.sh --link`,
+run `omarchy-shell shell reloadPlugins` after editing. Omarchy closes open
+plugin panels and windows during the reload, so save any drafts first.
 
 ## Add an account
 

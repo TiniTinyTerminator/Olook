@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Use Omarchy 4.6's shell IPC registry for the bar panel and mail window.
+- Reload plugin code when reinstalling from a checkout and preserve the
+  widget's placement if it is already in the bar.
+
 ## 1.2.15
 
 **The message view**

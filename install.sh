@@ -9,11 +9,8 @@
 # instead, and then Settings > General > Finish setup. This script is for
 # working on Olook itself.
 #
-# Copy is the default because the shell's file watcher only reloads plugin code
-# it can see change on disk: a symlinked plugin directory means edits land on
-# the checkout's inode, the watcher never fires, and the shell keeps serving
-# the QML it compiled at startup until you restart it. Re-run this script after
-# editing and the bar widget is live without restarting anything.
+# Copy is the default so the shell can watch the installed plugin. For a
+# linked checkout, use `omarchy-shell shell reloadPlugins` after editing.
 set -euo pipefail
 
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -31,9 +28,9 @@ for arg in "$@"; do
   esac
 done
 
-reload_shell() {
+refresh_plugins() {
   if command -v omarchy-shell >/dev/null 2>&1; then
-    omarchy-shell shell rescanPlugins >/dev/null 2>&1 || true
+    omarchy-shell shell "$1" >/dev/null 2>&1 || true
   fi
 }
 
@@ -42,7 +39,7 @@ if [[ "$MODE" == "uninstall" ]]; then
     "$PLUGIN_DIR/bin/olook" finish-setup --remove >/dev/null 2>&1 || true
   fi
   rm -rf "$PLUGIN_DIR"
-  reload_shell
+  refresh_plugins rescanPlugins
   echo "Olook removed. Mail cache and accounts were left alone:"
   echo "  ~/.config/olook  ~/.local/state/olook"
   if grep -qs "argcshim.so" "$HOME/.config/hypr/hyprland.lua"; then
@@ -52,6 +49,11 @@ if [[ "$MODE" == "uninstall" ]]; then
     echo "  complain about it in every process you start."
   fi
   exit 0
+fi
+
+refresh=rescanPlugins
+if [[ -f "$PLUGIN_DIR/manifest.json" ]]; then
+  refresh=reloadPlugins
 fi
 
 mkdir -p "$(dirname "$PLUGIN_DIR")"
@@ -70,10 +72,21 @@ fi
 # steps Settings offers to someone who installed with omarchy plugin add.
 "$PLUGIN_DIR/bin/olook" finish-setup --text || true
 
-reload_shell
+refresh_plugins "$refresh"
 
-if command -v omarchy >/dev/null 2>&1; then
-  if omarchy plugin list --json 2>/dev/null | grep -q "\"id\":\"$PLUGIN_ID\",\"name\":\"[^\"]*\",\"kinds\":[^]]*],\"enabled\":true"; then
+if command -v omarchy >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
+  # Registration finishes asynchronously after a rescan or reload.
+  enabled=""
+  for ((attempt = 0; attempt < 20; attempt++)); do
+    if plugins=$(omarchy plugin list --json 2>/dev/null); then
+      enabled=$(jq -r --arg id "$PLUGIN_ID" '.[] | select(.id == $id) | .enabled' <<<"$plugins" 2>/dev/null) || enabled=""
+      [[ -n "$enabled" ]] && break
+    else
+      break
+    fi
+    sleep 0.1
+  done
+  if [[ "$enabled" == true ]]; then
     echo "Olook is already enabled in the bar."
   else
     omarchy plugin enable "$PLUGIN_ID" --section right >/dev/null 2>&1 \

@@ -859,7 +859,7 @@ Item {
     }
   }
 
-  IpcHandler {
+  ShellIpc {
     target: "ttt.olook-window"
     function open(): void { root.open("{}") }
     function close(): void { root.close() }
